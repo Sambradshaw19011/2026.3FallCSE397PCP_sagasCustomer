@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadWorld } from '@sagas/fixtures/acceptance';
 
 import type { Viewport } from './siteDiscovery';
+import { BackToMap } from './BackToMap';
+import { readDiscoveryVisit } from './discoveryHistory';
 import { MapDiscovery } from './MapDiscovery';
 import { summariseSite } from './MapView';
 
@@ -30,9 +32,9 @@ vi.mock('mapbox-gl', () => ({
     },
     Map: class {
       container: HTMLElement;
-      constructor({ container }: { container: HTMLElement }) {
-        mapbox.construct();
-        this.container = container;
+      constructor(options: { container: HTMLElement }) {
+        mapbox.construct(options);
+        this.container = options.container;
       }
       on(event: string, callback: () => void) {
         mapbox.handlers.set(event, callback);
@@ -61,6 +63,23 @@ vi.mock('mapbox-gl', () => ({
           getSouth: () => mapbox.viewport.south,
           getNorth: () => mapbox.viewport.north,
         };
+      }
+      getCenter() {
+        return {
+          wrap: () => ({
+            lng: (mapbox.viewport.west + mapbox.viewport.east) / 2,
+            lat: (mapbox.viewport.north + mapbox.viewport.south) / 2,
+          }),
+        };
+      }
+      getZoom() {
+        return 14;
+      }
+      getBearing() {
+        return 25;
+      }
+      getPitch() {
+        return 30;
       }
       remove() {
         mapbox.handlers.clear();
@@ -106,6 +125,7 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState(null, '');
   page = document.createElement('div');
   document.body.append(page);
   root = createRoot(page);
@@ -116,6 +136,7 @@ afterEach(() => {
   page.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function show(token?: string, entries = sites) {
@@ -154,7 +175,100 @@ const pinned = () => [
   ),
 ];
 
+function activate(link: HTMLAnchorElement) {
+  const stopNavigation = (event: Event) => event.preventDefault();
+  document.addEventListener('click', stopNavigation, { once: true });
+  act(() => link.click());
+}
+
+function remount(token?: string) {
+  act(() => root.unmount());
+  root = createRoot(page);
+  show(token);
+}
+
 describe('map discovery', () => {
+  it('restores the camera, selected pin, name filter and disabled area after leaving twice', () => {
+    show('test-token');
+    move({ west: 0, east: 1, south: 0, north: 1 });
+    const toggle = [...page.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Show all places',
+    );
+    act(() => toggle?.click());
+    search('corner shop');
+    const pin = pinned()[0];
+    if (!pin) throw new Error('Missing Corner Shop pin');
+    activate(pin);
+    expect(readDiscoveryVisit()).toEqual({
+      version: 1,
+      slug: 'corner-shop',
+      source: 'pin',
+      query: 'corner shop',
+      areaFilterEnabled: false,
+      camera: { center: [0.5, 0.5], zoom: 14, bearing: 25, pitch: 30 },
+    });
+
+    remount('test-token');
+    const options: unknown = mapbox.construct.mock.lastCall?.[0];
+    expect(options).toMatchObject(readDiscoveryVisit()?.camera ?? {});
+    expect(options).not.toHaveProperty('bounds');
+    act(() => mapbox.handlers.get('moveend')?.());
+    expect(page.textContent).not.toContain('Filter to map area');
+    act(() => mapbox.handlers.get('load')?.());
+    expect(page.textContent).toContain('Filter to map area');
+    expect(listed()).toEqual(['/sites/corner-shop']);
+    expect(document.activeElement).toBe(pinned()[0]);
+    expect(pinned()[0]?.getAttribute('aria-current')).toBe('true');
+
+    search('freight depot');
+    const next = page.querySelector<HTMLAnchorElement>('nav a');
+    if (!next) throw new Error('Missing second site');
+    activate(next);
+    remount('test-token');
+    act(() => mapbox.handlers.get('load')?.());
+    expect(listed()).toEqual([next.getAttribute('href')]);
+    expect(document.activeElement?.getAttribute('href')).toBe(
+      next.getAttribute('href'),
+    );
+    expect(document.activeElement?.getAttribute('data-site-source')).toBe(
+      'list',
+    );
+  });
+
+  it('restores the tokenless list and ignores invalid saved state', () => {
+    window.history.replaceState(
+      { sagasDiscovery: { version: 0, query: 'invalid' } },
+      '',
+    );
+    show();
+    expect(listed()).toHaveLength(sites.length);
+    search('corner shop');
+    const link = page.querySelector<HTMLAnchorElement>('nav a');
+    if (!link) throw new Error('Missing site link');
+    link.focus();
+    activate(link);
+    remount();
+    expect(listed()).toEqual(['/sites/corner-shop']);
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+    expect(mapbox.construct).not.toHaveBeenCalled();
+  });
+
+  it('returns through history from the map and offers a local fallback on direct entry', () => {
+    const back = vi.spyOn(window.history, 'back').mockReturnValue(undefined);
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2);
+    const referrer = vi
+      .spyOn(document, 'referrer', 'get')
+      .mockReturnValue(window.location.origin + '/');
+    act(() => root.render(<BackToMap />));
+    const link = page.querySelector('a');
+    if (!link) throw new Error('Missing return link');
+    expect(link.getAttribute('href')).toBe('/#places');
+    activate(link);
+    expect(back).toHaveBeenCalledTimes(1);
+    referrer.mockReturnValue('https://example.com/');
+    activate(link);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
   it('suggests addresses, drops a result pin, and keeps nearby archive pins available', async () => {
     const coordinates = first.site.coordinates;
     if (!coordinates) throw new Error('Missing Corner Shop coordinates');
@@ -181,9 +295,7 @@ describe('map discovery', () => {
           }),
         ),
       )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ suggestions: [] })),
-      );
+      .mockResolvedValueOnce(new Response(JSON.stringify({ suggestions: [] })));
     vi.stubGlobal('fetch', fetchMock);
     show('test-token');
     search('freight depot');
@@ -243,9 +355,9 @@ describe('map discovery', () => {
 
   it('renews Mapbox sessions after explicit clearing', async () => {
     vi.useFakeTimers();
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ suggestions: [] })),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ suggestions: [] })));
     vi.stubGlobal('fetch', fetchMock);
     show('test-token');
 
@@ -270,9 +382,9 @@ describe('map discovery', () => {
 
   it('renews the Mapbox session for the 51st suggest call', async () => {
     vi.useFakeTimers();
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ suggestions: [] })),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ suggestions: [] })));
     vi.stubGlobal('fetch', fetchMock);
     show('test-token');
 
@@ -324,9 +436,9 @@ describe('map discovery', () => {
       await vi.advanceTimersByTimeAsync(300);
     });
     const afterExpiry = String(fetchMock.mock.calls.at(-1)?.[0]);
-    expect(
-      new URL(afterExpiry).searchParams.get('session_token'),
-    ).not.toBe(new URL(beforeExpiry).searchParams.get('session_token'));
+    expect(new URL(afterExpiry).searchParams.get('session_token')).not.toBe(
+      new URL(beforeExpiry).searchParams.get('session_token'),
+    );
   });
 
   it('retrieves a selection from the 50th suggest call with the same token', async () => {

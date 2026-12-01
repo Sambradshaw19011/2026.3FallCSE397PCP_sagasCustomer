@@ -277,7 +277,10 @@ function RecordsSection({
 }
 
 /** The site narrative, rendered from the read model's site state. */
-export function ArticleView({ state }: { state: GraphState }) {
+export function ArticleView({ state, showAddress }: {
+  state: GraphState;
+  showAddress?: boolean;
+}) {
   const claims = new Map(state.claims.map((claim) => [claim.claim.id, claim]));
   const contributors = new Map(
     state.contributors.map((contributor) => [contributor.id, contributor]),
@@ -291,7 +294,7 @@ export function ArticleView({ state }: { state: GraphState }) {
 
   return (
     <main className="space-y-6">
-      <SiteHeader state={state} />
+      <SiteHeader state={state} showAddress={showAddress} />
       <RecordsSection
         records={state.records}
         collections={state.collections}
