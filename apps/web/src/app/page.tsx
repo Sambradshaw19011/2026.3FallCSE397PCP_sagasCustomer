@@ -55,7 +55,7 @@ export default function Page() {
         </p>
       </header>
 
-      <section className="space-y-3">
+      <section id="places" className="space-y-3">
         <h2 className="text-xs font-medium uppercase tracking-wide text-neutral-500">
           Places
         </h2>

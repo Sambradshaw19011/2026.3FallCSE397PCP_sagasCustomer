@@ -1,13 +1,17 @@
 'use client';
 
 import { useId, useRef } from 'react';
-import Link from 'next/link';
 
 import type { SiteListEntry } from './siteDiscovery';
+import { isSameTabActivation } from './discoveryHistory';
 import { siteHref, usableCoordinates } from './siteDiscovery';
 import { integrityTreatments, siteIconClass } from './SiteIcon';
 
-function PlacesList({ sites }: { sites: SiteListEntry[] }) {
+function PlacesList({
+  sites,
+  selectedSlug,
+  onSiteActivate,
+}: Pick<MapUnavailableProps, 'sites' | 'selectedSlug' | 'onSiteActivate'>) {
   return (
     <ul className="divide-y divide-neutral-200">
       {sites.map(({ site, integrityLabel, integrityInvitation }) => {
@@ -16,8 +20,15 @@ function PlacesList({ sites }: { sites: SiteListEntry[] }) {
 
         return (
           <li key={site.id} className="py-3">
-            <Link
+            <a
               href={siteHref(site)}
+              data-site-slug={site.slug}
+              data-site-source="list"
+              aria-current={site.slug === selectedSlug ? 'true' : undefined}
+              onClick={(event) => {
+                if (isSameTabActivation(event.nativeEvent))
+                  onSiteActivate(site.slug);
+              }}
               className="group flex items-start gap-3 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-700"
             >
               <span
@@ -53,7 +64,7 @@ function PlacesList({ sites }: { sites: SiteListEntry[] }) {
                   {integrityInvitation}
                 </span>
               </span>
-            </Link>
+            </a>
           </li>
         );
       })}
@@ -67,6 +78,8 @@ interface MapUnavailableProps {
   onQueryChange: (query: string) => void;
   areaActive: boolean;
   mapAvailable: boolean;
+  selectedSlug?: string;
+  onSiteActivate: (slug: string) => void;
   onShowAllPlaces: () => void;
   /** Present only when the area filter is off and the map has an area to apply. */
   onFilterToMapArea?: () => void;
@@ -79,6 +92,8 @@ export function MapUnavailable({
   onQueryChange,
   areaActive,
   mapAvailable,
+  selectedSlug,
+  onSiteActivate,
   onShowAllPlaces,
   onFilterToMapArea,
 }: MapUnavailableProps) {
@@ -156,13 +171,23 @@ export function MapUnavailable({
       )}
       {sites.length > 0 && (
         <nav aria-label="Places in the archive">
-          {mainSites.length > 0 && <PlacesList sites={mainSites} />}
+          {mainSites.length > 0 && (
+            <PlacesList
+              sites={mainSites}
+              selectedSlug={selectedSlug}
+              onSiteActivate={onSiteActivate}
+            />
+          )}
           {unmappedSites.length > 0 && (
             <section>
               <h3 className="text-sm font-medium text-neutral-700">
                 Places without map locations
               </h3>
-              <PlacesList sites={unmappedSites} />
+              <PlacesList
+                sites={unmappedSites}
+                selectedSlug={selectedSlug}
+                onSiteActivate={onSiteActivate}
+              />
             </section>
           )}
         </nav>

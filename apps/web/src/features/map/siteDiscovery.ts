@@ -21,7 +21,7 @@ export interface Viewport {
 }
 
 export function siteHref(site: DiscoverySite) {
-  return `/sites/${site.slug}`;
+  return `/sites/${encodeURIComponent(site.slug)}`;
 }
 
 export function usableCoordinates(
@@ -57,6 +57,13 @@ function inViewport(
 
 const normalize = (text: string) =>
   text.trim().replace(/\s+/g, ' ').toLowerCase();
+
+export function matchesSiteName(query: string, site: DiscoverySite) {
+  const needle = normalize(query);
+  return [site.name, ...(site.aka ?? [])].some((name) =>
+    normalize(name).includes(needle),
+  );
+}
 
 export function filterSites(
   query: string,

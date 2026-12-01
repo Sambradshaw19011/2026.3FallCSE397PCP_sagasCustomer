@@ -6,8 +6,10 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 
 import { useEffect, useRef } from 'react';
 
+import type { MapCamera } from './discoveryHistory';
 import type { MapSearchResult } from './MapSearch';
 import type { SiteListEntry, Viewport } from './siteDiscovery';
+import { isSameTabActivation } from './discoveryHistory';
 import { MapSearch } from './MapSearch';
 import { siteHref, usableCoordinates } from './siteDiscovery';
 import { integrityTreatments, siteIconClass } from './SiteIcon';
@@ -16,7 +18,10 @@ interface MapCanvasProps {
   sites: SiteListEntry[];
   visibleSites: SiteListEntry[];
   token: string;
-  onViewportChange: (viewport: Viewport | undefined) => void;
+  initialCamera?: MapCamera;
+  selectedSlug?: string;
+  onSiteActivate: (slug: string) => void;
+  onViewportChange: (viewport: Viewport, camera: MapCamera) => void;
   onUnavailable: () => void;
   onSearchSelected: () => void;
 }
@@ -25,6 +30,9 @@ export function MapCanvas({
   sites,
   visibleSites,
   token,
+  initialCamera,
+  selectedSlug,
+  onSiteActivate,
   onViewportChange,
   onUnavailable,
   onSearchSelected,
@@ -37,7 +45,6 @@ export function MapCanvas({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    onViewportChange(undefined);
 
     const bounds = new mapboxgl.LngLatBounds();
     for (const { site } of sites) {
@@ -55,8 +62,10 @@ export function MapCanvas({
         accessToken: token,
         container,
         style: 'mapbox://styles/mapbox/light-v11',
-        bounds,
-        fitBoundsOptions: { padding: 48, maxZoom: 16 },
+        ...(initialCamera ?? {
+          bounds,
+          fitBoundsOptions: { padding: 48, maxZoom: 16 },
+        }),
       });
     } catch {
       onUnavailable();
@@ -64,22 +73,44 @@ export function MapCanvas({
     }
     mapRef.current = map;
 
-    // The constructor fits all sites. Only subsequent moves should filter the list.
-    map.on('moveend', () => {
+    function reportViewport() {
       const visible = map.getBounds();
       if (visible) {
-        onViewportChange({
-          west: visible.getWest(),
-          east: visible.getEast(),
-          south: visible.getSouth(),
-          north: visible.getNorth(),
-        });
+        const { lng, lat } = map.getCenter().wrap();
+        // A Search Box result can center the camera on an exact address.
+        const precision = searchMarkerRef.current ? 1000 : undefined;
+        const center: MapCamera['center'] = precision
+          ? [
+              Math.round(lng * precision) / precision,
+              Math.round(lat * precision) / precision,
+            ]
+          : [lng, lat];
+        onViewportChange(
+          {
+            west: visible.getWest(),
+            east: visible.getEast(),
+            south: visible.getSouth(),
+            north: visible.getNorth(),
+          },
+          {
+            center,
+            zoom: map.getZoom(),
+            bearing: map.getBearing(),
+            pitch: map.getPitch(),
+          },
+        );
       }
-    });
+    }
 
     let loaded = false;
+    // The initial fit leaves the full list visible. A saved camera restores
+    // the area using the map's bounds once its container and style are ready.
+    map.on('moveend', () => {
+      if (loaded || !initialCamera) reportViewport();
+    });
     map.once('load', () => {
       loaded = true;
+      if (initialCamera) reportViewport();
     });
     map.on('error', () => {
       if (!loaded && !map.isStyleLoaded()) onUnavailable();
@@ -92,6 +123,12 @@ export function MapCanvas({
 
       const element = document.createElement('a');
       element.href = siteHref(site);
+      element.dataset.siteSlug = site.slug;
+      element.dataset.siteSource = 'pin';
+      element.setAttribute('role', 'link');
+      element.addEventListener('click', (event) => {
+        if (isSameTabActivation(event)) onSiteActivate(site.slug);
+      });
       element.title = `${site.name}: ${integrityLabel}`;
       element.setAttribute(
         'aria-label',
@@ -115,14 +152,27 @@ export function MapCanvas({
       markers.clear();
       map.remove();
     };
-  }, [sites, token, onViewportChange, onUnavailable]);
+  }, [
+    sites,
+    token,
+    initialCamera,
+    onSiteActivate,
+    onViewportChange,
+    onUnavailable,
+  ]);
 
   useEffect(() => {
     const visibleIds = new Set(visibleSites.map(({ site }) => site.id));
     for (const [id, marker] of markersRef.current) {
-      marker.getElement().hidden = !visibleIds.has(id);
+      const element = marker.getElement();
+      element.hidden = !visibleIds.has(id);
+      if (element.dataset.siteSlug === selectedSlug) {
+        element.setAttribute('aria-current', 'true');
+      } else {
+        element.removeAttribute('aria-current');
+      }
     }
-  }, [sites, token, visibleSites]);
+  }, [sites, token, initialCamera, selectedSlug, visibleSites]);
 
   function showSearchResult({ label, coordinates }: MapSearchResult) {
     const map = mapRef.current;
