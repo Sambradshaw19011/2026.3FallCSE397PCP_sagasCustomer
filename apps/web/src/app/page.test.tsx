@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadWorld } from '@sagas/fixtures/acceptance';
+import { bandFor } from '@/features/site/IntegrityBadge';
 
 vi.mock('@sagas/read-model', async () => {
   const { loadSiteState, loadWorld } = await import('@sagas/fixtures/acceptance');
@@ -26,5 +28,11 @@ describe('home', () => {
     expect(list?.match(/<li\b/g)).toHaveLength(6);
     expect(list).toContain('href="/sites/corner-shop"');
     expect(html).toContain('Filter places');
+    for (const { site, integrity } of loadWorld('t3')) {
+      if (site.address) expect(html.includes(site.address)).toBe(false);
+      if (site.slug === 'corner-shop') {
+        expect(article).toContain(bandFor(integrity.overall).label);
+      }
+    }
   });
 });

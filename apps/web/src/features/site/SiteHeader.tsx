@@ -1,19 +1,13 @@
 import type { GraphState } from '@sagas/contracts';
 
 import { IntegrityBadge } from './IntegrityBadge';
+import { publicSiteNames } from './sitePresentation';
 
-/** Name, address, and how well documented the place is. */
-export function SiteHeader({
-  state,
-  showAddress = true,
-}: {
-  state: GraphState;
-  showAddress?: boolean;
-}) {
+/** Name and how well documented the place is. */
+export function SiteHeader({ state }: { state: GraphState }) {
   return (
     <header>
-      <h1>{state.site.name}</h1>
-      {showAddress && <p>{state.site.address}</p>}
+      <h1>{publicSiteNames(state.site).name}</h1>
       <IntegrityBadge integrity={state.integrity} />
     </header>
   );

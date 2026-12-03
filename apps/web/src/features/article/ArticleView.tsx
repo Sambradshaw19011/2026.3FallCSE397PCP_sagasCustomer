@@ -10,6 +10,7 @@ import type {
 } from "@sagas/contracts";
 
 import { SiteHeader } from "../site/SiteHeader";
+import { withoutSiteAddress } from "../site/sitePresentation";
 import { PhraseClaims } from "./PhraseClaims";
 
 function contributorName(
@@ -147,11 +148,13 @@ function RecordsSection({
   collections,
   claims,
   contributors,
+  address,
 }: {
   records: SourceRecord[];
   collections: Collection[];
   claims: ClaimState[];
   contributors: Map<string, Contributor>;
+  address: string;
 }) {
   const collectionsById = new Map(
     collections.map((collection) => [collection.id, collection]),
@@ -197,7 +200,9 @@ function RecordsSection({
                     ...(recordRoles.get(record.id) ?? ["Nothing claimed yet"]),
                   ].join(" · ")}
                 </p>
-                {description && <p className="text-sm">{description}</p>}
+                {description && (
+                  <p className="text-sm">{withoutSiteAddress(description, address)}</p>
+                )}
                 <p className="text-xs text-neutral-600">
                   Brought by{" "}
                   {contributorName(contributor, record.contributorId)}
@@ -210,9 +215,12 @@ function RecordsSection({
                         className="underline"
                         href={`#collection-${record.collectionId}`}
                       >
-                        {textOrFallback(
-                          collectionsById.get(record.collectionId)?.note,
-                          "View this collection",
+                        {withoutSiteAddress(
+                          textOrFallback(
+                            collectionsById.get(record.collectionId)?.note,
+                            "View this collection",
+                          ),
+                          address,
                         )}
                       </a>
                     </p>
@@ -247,7 +255,10 @@ function RecordsSection({
                 className="space-y-2 rounded border border-neutral-200 p-3"
               >
                 <h4 className="font-medium">
-                  {textOrFallback(collection.note, "Untitled collection")}
+                  {withoutSiteAddress(
+                    textOrFallback(collection.note, "Untitled collection"),
+                    address,
+                  )}
                 </h4>
                 <p className="text-xs text-neutral-600">
                   Brought by{" "}
@@ -257,7 +268,7 @@ function RecordsSection({
                   {visibleMembers.map(({ member, recordId }) => (
                     <li key={recordId}>
                       <a className="underline" href={`#record-${recordId}`}>
-                        {recordName(member)}
+                        {withoutSiteAddress(recordName(member), address)}
                       </a>
                     </li>
                   ))}
@@ -277,10 +288,7 @@ function RecordsSection({
 }
 
 /** The site narrative, rendered from the read model's site state. */
-export function ArticleView({ state, showAddress }: {
-  state: GraphState;
-  showAddress?: boolean;
-}) {
+export function ArticleView({ state }: { state: GraphState }) {
   const claims = new Map(state.claims.map((claim) => [claim.claim.id, claim]));
   const contributors = new Map(
     state.contributors.map((contributor) => [contributor.id, contributor]),
@@ -294,12 +302,13 @@ export function ArticleView({ state, showAddress }: {
 
   return (
     <main className="space-y-6">
-      <SiteHeader state={state} showAddress={showAddress} />
+      <SiteHeader state={state} />
       <RecordsSection
         records={state.records}
         collections={state.collections}
         claims={state.claims}
         contributors={contributors}
+        address={state.site.address}
       />
       {state.sections.length > 0 ? (
         <div className="space-y-6">

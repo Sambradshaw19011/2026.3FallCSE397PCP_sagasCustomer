@@ -2,8 +2,6 @@ import type { Site } from '@sagas/contracts';
 
 type DiscoverySite = Pick<Site, 'id' | 'slug' | 'name'> & {
   aka?: Site['aka'] | null;
-  address?: Site['address'] | null;
-  city?: Site['city'] | null;
   coordinates?: Site['coordinates'] | null;
 };
 
@@ -20,7 +18,7 @@ export interface Viewport {
   north: number;
 }
 
-export function siteHref(site: DiscoverySite) {
+export function siteHref(site: Pick<DiscoverySite, 'slug'>) {
   return `/sites/${encodeURIComponent(site.slug)}`;
 }
 
@@ -70,15 +68,8 @@ export function filterSites(
   sites: SiteListEntry[],
   viewport?: Viewport,
 ) {
-  const needle = normalize(query);
   return sites.filter(({ site }) => {
-    const address = [site.address, site.city].filter(Boolean).join(' ');
-    const searchable = [site.name, address, ...(site.aka ?? [])];
-    if (
-      needle &&
-      !searchable.some((field) => normalize(field).includes(needle))
-    )
-      return false;
+    if (!matchesSiteName(query, site)) return false;
 
     // Keep these results discoverable. The list labels them separately when a viewport is active.
     const coordinates = usableCoordinates(site);

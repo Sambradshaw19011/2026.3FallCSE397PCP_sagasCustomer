@@ -4,7 +4,7 @@ import type { SiteListEntry } from './siteDiscovery';
 import { filterSites } from './siteDiscovery';
 import { integrityTreatments, siteIconClass } from './SiteIcon';
 
-const sites: SiteListEntry[] = [
+const sites = [
   {
     site: {
       id: '1',
@@ -32,7 +32,9 @@ const sites: SiteListEntry[] = [
     integrityLabel: 'Well documented',
     integrityInvitation: 'Corroborated across contributors and source types.',
   },
-];
+] satisfies (Omit<SiteListEntry, 'site'> & {
+  site: SiteListEntry['site'] & { address: string; city: string };
+})[];
 
 describe('integrity icon treatments', () => {
   it('maps every band to a distinct border treatment and symbol', () => {
@@ -92,16 +94,13 @@ describe('filterSites', () => {
     expect(filterSites('', sites)).toHaveLength(2);
   });
 
-  it('matches by site name, aka and address without regard to letter case', () => {
+  it('matches aliases and primary names but does not search street or city', () => {
     expect(filterSites('fronton', sites).map(({ site }) => site.slug)).toEqual([
       'corner-shop',
     ]);
-    expect(
-      filterSites('water lane', sites).map(({ site }) => site.slug),
-    ).toEqual(['river-works']);
-    expect(
-      filterSites('san francisco', sites).map(({ site }) => site.slug),
-    ).toEqual(['corner-shop']);
+    expect(filterSites('RIVER works', sites)).toEqual([sites[1]]);
+    expect(filterSites('18 water lane', sites)).toEqual([]);
+    expect(filterSites('san francisco', sites)).toEqual([]);
   });
 });
 
@@ -111,7 +110,7 @@ describe('viewport filtering', () => {
   it('combines the current area with normalized partial text', () => {
     expect(filterSites('  RiVeR  ', sites, bay)).toEqual([sites[1]]);
     expect(filterSites('market', sites, bay)).toEqual([]);
-    expect(filterSites('  WATER   lane ', sites)).toEqual([sites[1]]);
+    expect(filterSites('  THE   quay ', sites)).toEqual([sites[1]]);
     expect(filterSites('CORNER', sites)).toEqual([sites[0]]);
   });
 

@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArticleView } from '@/features/article/ArticleView';
 import { BackToMap } from '@/features/map/BackToMap';
@@ -21,12 +20,7 @@ export default async function SitePage({
         Development data. Every contributor and claim below is invented. Do not
         show it to anyone as though it were testimony.
       </p>
-      <ArticleView state={state} showAddress={false} />
-      <footer className="border-t border-neutral-200 pt-5 text-sm text-neutral-600">
-        <Link href="/terms" className="underline">
-          Contributor terms
-        </Link>
-      </footer>
+      <ArticleView state={state} />
     </div>
   );
 }

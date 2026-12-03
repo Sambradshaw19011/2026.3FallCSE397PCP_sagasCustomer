@@ -123,9 +123,9 @@ export function MapCanvas({
 
       const element = document.createElement('a');
       element.href = siteHref(site);
+      element.rel = 'noopener';
       element.dataset.siteSlug = site.slug;
       element.dataset.siteSource = 'pin';
-      element.setAttribute('role', 'link');
       element.addEventListener('click', (event) => {
         if (isSameTabActivation(event)) onSiteActivate(site.slug);
       });
@@ -141,6 +141,8 @@ export function MapCanvas({
       const marker = new mapboxgl.Marker({ element, anchor: 'bottom' })
         .setLngLat(coordinates)
         .addTo(map);
+      // Mapbox assigns an image role to custom markers without a role.
+      element.removeAttribute('role');
       markers.set(site.id, marker);
     }
 

@@ -1,28 +1,32 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 
-import { isSameTabActivation } from './discoveryHistory';
+import type { DiscoveryVisit } from './discoveryHistory';
+import {
+  isSameTabActivation,
+  stageDiscoveryVisit,
+  takeDiscoveryVisit,
+} from './discoveryHistory';
 
 export function BackToMap() {
+  const visit = useRef<DiscoveryVisit | null | undefined>(undefined);
+  useEffect(() => {
+    // Keep the visit on this narrative document as its fragment changes.
+    if (visit.current === undefined) {
+      visit.current = takeDiscoveryVisit(window.location.pathname) ?? null;
+    }
+  }, []);
+
   return (
     <Link
       href="/#places"
+      rel="noopener"
       className="text-sm underline"
       onClick={(event) => {
-        if (
-          !isSameTabActivation(event.nativeEvent) ||
-          window.history.length < 2
-        )
-          return;
-        if (!document.referrer) return;
-        const previous = new URL(document.referrer);
-        if (
-          previous.origin === window.location.origin &&
-          previous.pathname === '/'
-        ) {
-          event.preventDefault();
-          window.history.back();
+        if (visit.current && isSameTabActivation(event.nativeEvent)) {
+          stageDiscoveryVisit(visit.current, '/#places');
         }
       }}
     >

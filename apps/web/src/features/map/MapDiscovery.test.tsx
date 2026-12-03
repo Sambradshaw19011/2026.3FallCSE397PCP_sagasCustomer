@@ -7,7 +7,7 @@ import { loadWorld } from '@sagas/fixtures/acceptance';
 
 import type { Viewport } from './siteDiscovery';
 import { BackToMap } from './BackToMap';
-import { readDiscoveryVisit } from './discoveryHistory';
+import { readDiscoveryVisit, stageDiscoveryVisit } from './discoveryHistory';
 import { MapDiscovery } from './MapDiscovery';
 import { summariseSite } from './MapView';
 
@@ -125,7 +125,8 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  window.history.replaceState(null, '');
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
   page = document.createElement('div');
   document.body.append(page);
   root = createRoot(page);
@@ -175,10 +176,16 @@ const pinned = () => [
   ),
 ];
 
-function activate(link: HTMLAnchorElement) {
+function activate(link: HTMLAnchorElement, modifiers: MouseEventInit = {}) {
   const stopNavigation = (event: Event) => event.preventDefault();
   document.addEventListener('click', stopNavigation, { once: true });
-  act(() => link.click());
+  act(() => {
+    link.dispatchEvent(new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      ...modifiers,
+    }));
+  });
 }
 
 function remount(token?: string) {
@@ -253,21 +260,100 @@ describe('map discovery', () => {
     expect(mapbox.construct).not.toHaveBeenCalled();
   });
 
-  it('returns through history from the map and offers a local fallback on direct entry', () => {
+  it.each([undefined, 'test-token'])(
+    'returns in one link activation after a collection entry and restores on reload (token %s)',
+    (token) => {
+      show(token);
+      move({ west: 0, east: 1, south: 0, north: 1 });
+      const showAll = [...page.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Show all places',
+      );
+      act(() => showAll?.click());
+      search('freight depot');
+      const site = page.querySelector<HTMLAnchorElement>('nav a');
+      if (!site) throw new Error('Missing Freight Depot link');
+      activate(site);
+      const saved = readDiscoveryVisit();
+      expect(saved?.slug).toBe('freight-depot');
+
+      window.history.pushState(null, '', site.href);
+      act(() => root.render(<BackToMap />));
+      window.history.pushState(null, '', '#collection-example');
+      const back = vi.spyOn(window.history, 'back');
+      const link = page.querySelector('a');
+      if (!link) throw new Error('Missing return link');
+      expect(link.getAttribute('href')).toBe('/#places');
+      activate(link, { ctrlKey: true });
+      activate(link, { metaKey: true });
+      expect(window.sessionStorage.length).toBe(0);
+      activate(link);
+      expect(back).not.toHaveBeenCalled();
+
+      // Model the document navigation separately from the click in Happy DOM.
+      window.history.pushState(null, '', link.href);
+      remount(token);
+      if (token) {
+        expect(mapbox.construct.mock.lastCall?.[0]).toMatchObject({
+          center: [0.5, 0.5], zoom: 14, bearing: 25, pitch: 30,
+        });
+        act(() => mapbox.handlers.get('load')?.());
+        expect(page.textContent).toContain('Filter to map area');
+        expect(page.querySelector('[aria-label^="Map search result:"]')).toBeNull();
+        act(() => mapbox.handlers.get('error')?.());
+      }
+      expect(listed()).toEqual(['/sites/freight-depot']);
+      expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+      expect(readDiscoveryVisit()).toEqual(saved);
+      expect(window.sessionStorage.length).toBe(0);
+      remount();
+      expect(listed()).toEqual(['/sites/freight-depot']);
+    },
+  );
+
+  it.each(['empty', 'malformed', 'blocked', 'unrelated', 'expired'])(
+    'offers a fresh map on direct entry with %s storage',
+    (storage) => {
+      const key = 'sagas.discovery.transfer';
+      if (storage === 'malformed') window.sessionStorage.setItem(key, '{');
+      if (storage === 'blocked') {
+        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+          throw new Error('Storage blocked');
+        });
+      }
+      if (storage === 'unrelated' || storage === 'expired') {
+        stageDiscoveryVisit({
+          version: 1, slug: 'corner-shop', source: 'list',
+          query: 'corner shop', areaFilterEnabled: false,
+        }, storage === 'expired' ? '/sites/freight-depot' : '/sites/corner-shop');
+        if (storage === 'expired') {
+          const now = Date.now();
+          vi.spyOn(Date, 'now').mockReturnValue(now + 6 * 60 * 1000);
+        }
+      }
+      window.history.pushState(null, '', '/sites/freight-depot');
+      act(() => root.render(<BackToMap />));
+      const link = page.querySelector('a');
+      if (!link) throw new Error('Missing return link');
+      activate(link);
+      window.history.pushState(null, '', link.href);
+      remount();
+      expect(listed()).toHaveLength(sites.length);
+      expect(readDiscoveryVisit()).toBeUndefined();
+    },
+  );
+
+  it('keeps modifier-clicks on places from saving a visit in the origin tab', () => {
+    show('test-token');
     const back = vi.spyOn(window.history, 'back').mockReturnValue(undefined);
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2);
-    const referrer = vi
-      .spyOn(document, 'referrer', 'get')
-      .mockReturnValue(window.location.origin + '/');
-    act(() => root.render(<BackToMap />));
-    const link = page.querySelector('a');
-    if (!link) throw new Error('Missing return link');
-    expect(link.getAttribute('href')).toBe('/#places');
-    activate(link);
-    expect(back).toHaveBeenCalledTimes(1);
-    referrer.mockReturnValue('https://example.com/');
-    activate(link);
-    expect(back).toHaveBeenCalledTimes(1);
+    const links = [...pinned(), ...page.querySelectorAll<HTMLAnchorElement>('nav a')];
+    expect(links).toHaveLength(12);
+    for (const link of links) {
+      activate(link, { ctrlKey: true });
+      activate(link, { metaKey: true });
+    }
+    expect(readDiscoveryVisit()).toBeUndefined();
+    expect(window.sessionStorage.length).toBe(0);
+    expect(back).not.toHaveBeenCalled();
   });
   it('suggests addresses, drops a result pin, and keeps nearby archive pins available', async () => {
     const coordinates = first.site.coordinates;

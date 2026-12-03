@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { MapCamera } from './discoveryHistory';
 import type { SiteListEntry, Viewport } from './siteDiscovery';
-import { readDiscoveryVisit, saveDiscoveryVisit } from './discoveryHistory';
+import { restoreMapVisit, saveDiscoveryVisit } from './discoveryHistory';
 import { MapCanvas } from './MapCanvas';
 import { MapUnavailable } from './MapUnavailable';
-import { filterSites, matchesSiteName } from './siteDiscovery';
+import { filterSites, matchesSiteName, siteHref } from './siteDiscovery';
 
 export function MapDiscovery({
   sites,
@@ -20,7 +20,7 @@ export function MapDiscovery({
   const [viewport, setViewport] = useState<Viewport>();
   const [areaFilterEnabled, setAreaFilterEnabled] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
-  const [visit, setVisit] = useState<ReturnType<typeof readDiscoveryVisit>>();
+  const [visit, setVisit] = useState<ReturnType<typeof restoreMapVisit>>();
   const [selectedSlug, setSelectedSlug] = useState<string>();
   const [ready, setReady] = useState(false);
   const discoveryRef = useRef<HTMLDivElement>(null);
@@ -28,7 +28,7 @@ export function MapDiscovery({
   const restoreFocus = useRef(false);
 
   useEffect(() => {
-    const saved = readDiscoveryVisit();
+    const saved = restoreMapVisit();
     if (saved && sites.some(({ site }) => site.slug === saved.slug)) {
       const safeQuery = sites.some(({ site }) =>
         matchesSiteName(saved.query, site),
@@ -67,16 +67,19 @@ export function MapDiscovery({
   useEffect(() => {
     activateSite.current = (slug, source) => {
       setSelectedSlug(slug);
-      saveDiscoveryVisit({
-        version: 1,
-        slug,
-        source,
-        query: sites.some(({ site }) => matchesSiteName(query, site))
-          ? query
-          : '',
-        areaFilterEnabled,
-        camera: showMap ? camera.current : undefined,
-      });
+      saveDiscoveryVisit(
+        {
+          version: 1,
+          slug,
+          source,
+          query: sites.some(({ site }) => matchesSiteName(query, site))
+            ? query
+            : '',
+          areaFilterEnabled,
+          camera: showMap ? camera.current : undefined,
+        },
+        siteHref({ slug }),
+      );
     };
   }, [areaFilterEnabled, query, showMap, sites]);
 

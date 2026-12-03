@@ -14,6 +14,9 @@ export interface DiscoveryVisit {
   camera?: MapCamera;
 }
 
+const transferKey = 'sagas.discovery.transfer';
+const transferLifetime = 5 * 60 * 1000;
+
 function within(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && value >= min && value <= max;
 }
@@ -35,11 +38,7 @@ function isCamera(value: unknown): value is MapCamera {
   );
 }
 
-export function readDiscoveryVisit(): DiscoveryVisit | undefined {
-  const state: unknown = window.history.state;
-  if (!state || typeof state !== 'object' || !('sagasDiscovery' in state))
-    return;
-  const visit = state.sagasDiscovery;
+function parseVisit(visit: unknown): DiscoveryVisit | undefined {
   if (
     !visit ||
     typeof visit !== 'object' ||
@@ -67,7 +66,14 @@ export function readDiscoveryVisit(): DiscoveryVisit | undefined {
   };
 }
 
-export function saveDiscoveryVisit(visit: DiscoveryVisit) {
+export function readDiscoveryVisit(): DiscoveryVisit | undefined {
+  const state: unknown = window.history.state;
+  if (state && typeof state === 'object' && 'sagasDiscovery' in state) {
+    return parseVisit(state.sagasDiscovery);
+  }
+}
+
+function saveHistoryVisit(visit: DiscoveryVisit) {
   try {
     window.history.replaceState(
       { ...window.history.state, sagasDiscovery: visit },
@@ -76,6 +82,56 @@ export function saveDiscoveryVisit(visit: DiscoveryVisit) {
   } catch {
     // The native link still works when browser history writes are unavailable.
   }
+}
+
+export function stageDiscoveryVisit(visit: DiscoveryVisit, destination: string) {
+  try {
+    window.sessionStorage.setItem(
+      transferKey,
+      JSON.stringify({ visit, destination, expiresAt: Date.now() + transferLifetime }),
+    );
+  } catch {
+    // The destination remains usable when storage is blocked.
+  }
+}
+
+export function takeDiscoveryVisit(destination: string): DiscoveryVisit | undefined {
+  try {
+    const saved = window.sessionStorage.getItem(transferKey);
+    if (!saved) return;
+    window.sessionStorage.removeItem(transferKey);
+    const transfer: unknown = JSON.parse(saved);
+    const now = Date.now();
+    if (
+      transfer &&
+      typeof transfer === 'object' &&
+      'destination' in transfer &&
+      transfer.destination === destination &&
+      'expiresAt' in transfer &&
+      within(transfer.expiresAt, now, now + transferLifetime) &&
+      'visit' in transfer
+    ) {
+      return parseVisit(transfer.visit);
+    }
+  } catch {
+    // Invalid data and blocked storage both leave the destination usable.
+  }
+}
+
+export function restoreMapVisit() {
+  const destination = window.location.pathname + window.location.hash;
+  const transfer = takeDiscoveryVisit(destination);
+  const saved = readDiscoveryVisit();
+  if (saved) return saved;
+  if (destination === '/#places' && transfer) {
+    saveHistoryVisit(transfer);
+    return transfer;
+  }
+}
+
+export function saveDiscoveryVisit(visit: DiscoveryVisit, destination: string) {
+  saveHistoryVisit(visit);
+  stageDiscoveryVisit(visit, destination);
 }
 
 export function isSameTabActivation(event: MouseEvent) {
