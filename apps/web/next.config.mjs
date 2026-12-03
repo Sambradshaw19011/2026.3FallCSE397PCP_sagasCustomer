@@ -3,6 +3,7 @@ import { parseEnv } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const rootEnvPath = fileURLToPath(new URL('../../.env', import.meta.url));
+const geojsonLoader = fileURLToPath(new URL('./geojson-loader.cjs', import.meta.url));
 
 if (existsSync(rootEnvPath) && process.env.NEXT_PUBLIC_MAPBOX_TOKEN === undefined) {
   const rootEnv = parseEnv(readFileSync(rootEnvPath, 'utf8'));
@@ -15,7 +16,7 @@ if (existsSync(rootEnvPath) && process.env.NEXT_PUBLIC_MAPBOX_TOKEN === undefine
 export default {
   reactStrictMode: true,
   turbopack: {
-    rules: { '*.geojson': { loaders: ['./geojson-loader.cjs'], as: '*.js' } },
+    rules: { '*.geojson': { loaders: [geojsonLoader], as: '*.js' } },
   },
   webpack(config) {
     config.module.rules.push({ test: /\.geojson$/, type: 'asset/source' });

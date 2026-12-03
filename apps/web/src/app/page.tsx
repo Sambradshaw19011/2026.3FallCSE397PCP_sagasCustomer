@@ -56,8 +56,8 @@ export default function Page() {
         </p>
       </header>
 
-      <section className="space-y-3">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+      <section id="places" className="space-y-3">
+        <h2 className="font-serif text-lg font-semibold text-brand-ink">
           Places
         </h2>
         <MapView sites={sites} />

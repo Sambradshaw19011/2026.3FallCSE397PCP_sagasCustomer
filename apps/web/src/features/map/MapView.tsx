@@ -6,6 +6,7 @@ import {
   boiseDiscovery,
   neighbourhoodBoundaries,
 } from "@sagas/read-model/boise";
+import { publicSiteIdentity } from "@sagas/read-model/discovery";
 
 import type { SiteListEntry } from "./siteDiscovery";
 import { MapDiscovery } from "./MapDiscovery";
@@ -15,14 +16,17 @@ export function summariseSites(
 ): SiteListEntry[] {
   const { entries } = boiseDiscovery(rows.map(({ site }) => site));
   const bands = new Map(
-    rows.map(({ site, integrity }) => [site.id, bandFor(integrity.overall)]),
+    rows.map(({ site, integrity }) => [
+      publicSiteIdentity(site).id,
+      Number.isFinite(integrity.overall) ? bandFor(integrity.overall) : undefined,
+    ]),
   );
   return entries.map((site) => {
-    const band = bands.get(site.id) ?? bandFor(0);
+    const band = bands.get(site.id);
     return {
       site,
-      integrityLabel: band.label,
-      integrityInvitation: band.invitation,
+      integrityLabel: band?.label ?? "Documentation level unavailable",
+      integrityInvitation: band?.invitation ?? "",
     };
   });
 }

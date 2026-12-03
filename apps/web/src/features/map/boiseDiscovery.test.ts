@@ -16,6 +16,7 @@ import {
   displayPositions,
   pointPosition,
 } from "@sagas/read-model/discovery";
+import { filterSites } from "./siteDiscovery";
 
 const square = [
   [0, 0],
@@ -188,6 +189,30 @@ describe("neighbourhood discovery", () => {
     expect([...moved.entries].reverse()).toEqual(original.entries);
     const json = JSON.stringify(original.entries);
     expect(json).not.toMatch(/Private|coordinatePrecision|"coordinates"/);
+  });
+
+  it("keeps sites with missing, non-finite or out-of-range coordinates in the list only", () => {
+    const inputs = [
+      { ...site("missing", [1, 1]), coordinates: undefined },
+      site("non-finite", [NaN, 1]),
+      site("out-of-range", [1, 91]),
+    ];
+    const { entries, issues } = discoverSites(inputs, [boundary]);
+    expect(issues).toEqual(inputs.map(({ id }) => ({ siteId: id, kind: "invalid" })));
+    expect(entries).toEqual(inputs.map(({ id, slug, name, aka }) => ({ id, slug, name, aka })));
+  });
+
+  it("searches safe fixture aliases without disclosing address-named sites", () => {
+    const { entries } = boiseDiscovery(loadWorld("t3").map(({ site }) => site));
+    const rows = entries.map((site) => ({
+      site,
+      integrityLabel: "Thin record",
+      integrityInvitation: "",
+    }));
+    expect(filterSites("VasiLE'S", rows).map(({ site }) => site.slug)).toEqual(["shoe-repair"]);
+    expect(filterSites("1114 Hays", rows)).toEqual([]);
+    expect(filterSites("1116", rows)).toEqual([]);
+    expect(filterSites("Boise, Idaho", rows)).toEqual([]);
   });
 
   it.each(["t0", "t1", "t2", "t3"] as const)(

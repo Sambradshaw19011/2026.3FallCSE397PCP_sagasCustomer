@@ -12,10 +12,12 @@ import { summariseSites } from './MapView';
 
 const mapbox = vi.hoisted(() => ({
   construct: vi.fn(),
+  extend: vi.fn(),
   setLngLat: vi.fn(),
   jumpTo: vi.fn(),
   addSource: vi.fn(),
   addLayer: vi.fn(),
+  getSource: vi.fn(),
   handlers: new Map<string, () => void>(),
   viewport: { west: -180, east: 180, south: -90, north: 90 },
 }));
@@ -24,7 +26,8 @@ vi.mock('mapbox-gl', () => ({
   default: {
     LngLatBounds: class {
       empty = true;
-      extend() {
+      extend(coordinates: [number, number]) {
+        mapbox.extend(coordinates);
         this.empty = false;
       }
       isEmpty() {
@@ -46,6 +49,7 @@ vi.mock('mapbox-gl', () => ({
       }
       addSource = mapbox.addSource;
       addLayer = mapbox.addLayer;
+      getSource = mapbox.getSource;
       getStyle() { return { layers: [{ id: 'labels', type: 'symbol' }] }; }
       isStyleLoaded() {
         return false;
@@ -111,6 +115,7 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStorage.clear();
   page = document.createElement('div');
   document.body.append(page);
   root = createRoot(page);
@@ -191,7 +196,7 @@ describe('map discovery', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
     show('test-token');
-    search('freight depot');
+    const archiveInput = search('freight depot');
     const input = search('main st', 'map');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
@@ -227,6 +232,9 @@ describe('map discovery', () => {
         '[role="img"][aria-label="Map search result: Main Street"]',
       ),
     ).not.toBeNull();
+    expect(archiveInput.value).toBe('freight depot');
+    expect(pinned().some((pin) => pin.pathname === '/sites/corner-shop')).toBe(false);
+    search('');
     expect(
       pinned().some((pin) => pin.getAttribute('href') === '/sites/corner-shop'),
     ).toBe(true);
@@ -383,10 +391,14 @@ describe('map discovery', () => {
     expect(mapbox.construct).toHaveBeenCalledWith(expect.objectContaining({
       maxBounds: boiseBounds,
       minZoom: 8,
-      fitBoundsOptions: { padding: 32, maxZoom: 14 },
+      fitBoundsOptions: { padding: 48, maxZoom: 14 },
     }));
     expect(mapbox.addSource).not.toHaveBeenCalled();
-    for (let i = 0; i < 2; i++) mapbox.handlers.get('style.load')?.();
+    mapbox.handlers.get('style.load')?.();
+    mapbox.getSource.mockReturnValueOnce({});
+    mapbox.handlers.get('style.load')?.();
+    expect(mapbox.addSource).toHaveBeenCalledTimes(1);
+    mapbox.handlers.get('style.load')?.();
     expect(mapbox.addSource).toHaveBeenCalledTimes(2);
     expect(mapbox.addSource).toHaveBeenCalledWith('neighbourhoods', {
       type: 'geojson', data: neighbourhoodBoundaries,
@@ -422,6 +434,7 @@ describe('map discovery', () => {
       expect(mapbox.setLngLat.mock.calls).toEqual(
         entries.map(({ site }) => [site.displayCoordinates]),
       );
+      expect(mapbox.extend.mock.calls).toEqual(mapbox.setLngLat.mock.calls);
     },
   );
 
@@ -514,7 +527,7 @@ describe('map discovery', () => {
     expect(document.activeElement?.textContent).toBe('Show all places');
   });
 
-  it('uses the same fallback illustration and accessible integrity text on markers and list links', () => {
+  it('uses the same engraved illustration, symbol and accessible integrity text on markers and list links', () => {
     show('test-token');
     const pin = pinned().find(
       (link) => link.getAttribute('href') === '/sites/corner-shop',
@@ -526,9 +539,35 @@ describe('map discovery', () => {
     expect(pin?.className).toBe(
       link?.querySelector('[aria-hidden="true"]')?.className,
     );
+    const illustration = link?.querySelector('[aria-hidden="true"]');
+    expect(pin?.dataset.illustration).toBe('shop');
+    expect(illustration?.getAttribute('data-illustration')).toBe('shop');
+    expect(pin?.dataset.integritySymbol).toBeTruthy();
+    expect(pin?.dataset.integritySymbol).toBe(illustration?.getAttribute('data-integrity-symbol'));
     expect(link?.textContent).toContain(first.integrityLabel);
     pin?.focus();
     expect(document.activeElement).toBe(pin);
+  });
+
+  it('restores the selected map area on return from a narrative', () => {
+    show('test-token');
+    const coordinates = first.site.displayCoordinates;
+    if (!coordinates) throw new Error('Missing Corner Shop coordinates');
+    const [lng, lat] = coordinates;
+    move({ west: lng - 0.01, east: lng + 0.01, south: lat - 0.01, north: lat + 0.01 });
+    const link = pinned()[0];
+    expect(link).toBeDefined();
+    link?.addEventListener('click', (event) => event.preventDefault());
+    act(() => link?.click());
+    act(() => root.unmount());
+    expect(mapbox.handlers.size).toBe(0);
+    expect(page.querySelector('[aria-label="Map showing places"]')).toBeNull();
+    root = createRoot(page);
+    show('test-token');
+    expect(mapbox.construct).toHaveBeenLastCalledWith(expect.objectContaining({
+      bounds: [[lng - 0.01, lat - 0.01], [lng + 0.01, lat + 0.01]],
+      fitBoundsOptions: { padding: 0, maxZoom: 22 },
+    }));
   });
 
   it('keeps the no-token list searchable and restores keyboard focus when cleared', () => {
@@ -537,6 +576,8 @@ describe('map discovery', () => {
     expect(page.textContent).toContain(first.site.neighbourhood?.name);
     expect(page.textContent).toContain('Neighbourhood boundaries: City of Boise');
     expect(listed()).toHaveLength(sites.length);
+    expect(page.querySelector('nav a[href="/sites/shoe-repair"]')?.textContent)
+      .toContain('Thin record');
     const input = search('unspecified place');
     expect(input.labels?.[0]?.textContent).toBe('Filter places');
     expect(page.textContent).toContain('No places match that search.');
@@ -547,6 +588,23 @@ describe('map discovery', () => {
     expect(input.value).toBe('');
     expect(document.activeElement).toBe(input);
     expect(listed()).toHaveLength(sites.length);
+  });
+
+  it('keeps the full name and invitation available for a thin place record', () => {
+    const name = 'The community meeting hall and neighbourhood archive reading room';
+    const thin = {
+      ...first,
+      site: { ...first.site, name },
+      integrityLabel: 'Thin record',
+      integrityInvitation: 'A few claims, mostly from one person. More would help.',
+    };
+    show(undefined, [thin]);
+    search('archive reading room');
+    const link = page.querySelector<HTMLAnchorElement>('nav a');
+    expect(link?.textContent).toContain(name);
+    expect(link?.textContent).toContain(thin.integrityLabel);
+    expect(link?.textContent).toContain(thin.integrityInvitation);
+    expect(page.querySelector('[role="alert"], [role="status"]')).toBeNull();
   });
 
   it('keeps places with unavailable locations discoverable outside the map results', () => {

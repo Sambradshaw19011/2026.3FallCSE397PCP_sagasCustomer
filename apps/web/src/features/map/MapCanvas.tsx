@@ -7,12 +7,14 @@ import type { BoundaryCollection, Bounds } from "@sagas/read-model/discovery";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 
 import type { MapSearchResult } from "./MapSearch";
 import type { SiteListEntry, Viewport } from "./siteDiscovery";
 import { MapSearch } from "./MapSearch";
-import { siteHref, usableCoordinates } from "./siteDiscovery";
-import { integrityTreatments, siteIconClass } from "./SiteIcon";
+import { takeMapArea, siteHref, usableCoordinates } from "./siteDiscovery";
+import { integrityTreatments, siteIconClass, siteIllustration } from "./SiteIcon";
+import styles from "./SiteIcon.module.css";
 
 interface MapCanvasProps {
   sites: SiteListEntry[];
@@ -20,6 +22,8 @@ interface MapCanvasProps {
   boundaries: BoundaryCollection;
   visibleSites: SiteListEntry[];
   token: string;
+  locationNote: string;
+  boundaryCredit: ReactNode;
   onViewportChange: (viewport: Viewport | undefined) => void;
   onUnavailable: () => void;
   onSearchSelected: () => void;
@@ -31,6 +35,8 @@ export function MapCanvas({
   boundaries,
   visibleSites,
   token,
+  locationNote,
+  boundaryCredit,
   onViewportChange,
   onUnavailable,
   onSearchSelected,
@@ -39,11 +45,15 @@ export function MapCanvas({
   const mapRef = useRef<mapboxgl.Map>(null);
   const searchMarkerRef = useRef<mapboxgl.Marker>(null);
   const markersRef = useRef(new Map<string, mapboxgl.Marker>());
+  const returnArea = useRef<{ bounds: Bounds | undefined }>(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     onViewportChange(undefined);
+    returnArea.current ??= { bounds: takeMapArea(bounds) };
+    const restored = returnArea.current.bounds;
+    const ink = getComputedStyle(container).getPropertyValue("--map-ink").trim();
 
     const pinBounds = new mapboxgl.LngLatBounds();
     for (const { site } of sites) {
@@ -57,12 +67,13 @@ export function MapCanvas({
         accessToken: token,
         container,
         style: "mapbox://styles/mapbox/light-v11",
-        bounds: pinBounds.isEmpty() ? bounds : pinBounds,
+        bounds: restored ?? (pinBounds.isEmpty() ? bounds : pinBounds),
         maxBounds: bounds,
         minZoom: 8,
-        fitBoundsOptions: { padding: 32, maxZoom: 14 },
+        fitBoundsOptions: { padding: restored ? 0 : 48, maxZoom: restored ? 22 : 14 },
         dragRotate: false,
         pitchWithRotate: false,
+        cooperativeGestures: true,
       });
     } catch {
       onUnavailable();
@@ -71,7 +82,7 @@ export function MapCanvas({
     mapRef.current = map;
 
     // The constructor fits all sites. Only subsequent moves should filter the list.
-    map.on("moveend", () => {
+    function publishViewport() {
       const visible = map.getBounds();
       if (visible) {
         onViewportChange({
@@ -81,13 +92,16 @@ export function MapCanvas({
           north: visible.getNorth(),
         });
       }
-    });
+    }
+    map.on("moveend", publishViewport);
 
     let loaded = false;
     map.once("load", () => {
       loaded = true;
+      if (restored) publishViewport();
     });
     map.on("style.load", () => {
+      if (map.getSource("neighbourhoods")) return;
       map.addSource("neighbourhoods", { type: "geojson", data: boundaries });
       const firstLabel = map
         .getStyle()
@@ -97,7 +111,7 @@ export function MapCanvas({
           id: "neighbourhood-fills",
           source: "neighbourhoods",
           type: "fill",
-          paint: { "fill-color": "#477064", "fill-opacity": 0.12 },
+          paint: { "fill-color": ink, "fill-opacity": 0.07 },
         },
         firstLabel,
       );
@@ -106,7 +120,7 @@ export function MapCanvas({
           id: "neighbourhood-outlines",
           source: "neighbourhoods",
           type: "line",
-          paint: { "line-color": "#38594f", "line-width": 1.5 },
+          paint: { "line-color": ink, "line-opacity": 0.7, "line-width": 1.5 },
         },
         firstLabel,
       );
@@ -122,14 +136,17 @@ export function MapCanvas({
 
       const element = document.createElement("a");
       element.href = siteHref(site);
+      element.setAttribute("role", "link");
+      element.setAttribute("aria-describedby", locationNote);
       element.title = `${site.name}: ${integrityLabel}`;
       element.setAttribute(
         "aria-label",
         `View ${site.name}, ${integrityLabel}`,
       );
       element.className = siteIconClass(integrityLabel);
-      element.dataset.integritySymbol =
-        integrityTreatments[integrityLabel]?.symbol ?? "W";
+      element.dataset.illustration = siteIllustration(site.slug);
+      const treatment = integrityTreatments[integrityLabel];
+      if (treatment) element.dataset.integritySymbol = treatment.symbol;
 
       const marker = new mapboxgl.Marker({ element, anchor: "bottom" })
         .setLngLat(coordinates)
@@ -144,8 +161,9 @@ export function MapCanvas({
       for (const marker of markers.values()) marker.remove();
       markers.clear();
       map.remove();
+      container.replaceChildren();
     };
-  }, [sites, bounds, boundaries, token, onViewportChange, onUnavailable]);
+  }, [sites, bounds, boundaries, token, locationNote, onViewportChange, onUnavailable]);
 
   useEffect(() => {
     const visibleIds = new Set(visibleSites.map(({ site }) => site.id));
@@ -159,13 +177,13 @@ export function MapCanvas({
     if (!map) return;
 
     searchMarkerRef.current?.remove();
-    const marker = new mapboxgl.Marker({ color: "#1d4ed8" })
-      .setLngLat(coordinates)
-      .addTo(map);
-    const element = marker.getElement();
+    const element = document.createElement("span");
+    element.className = styles.searchMarker ?? "";
     element.setAttribute("role", "img");
     element.setAttribute("aria-label", `Map search result: ${label}`);
-    element.style.pointerEvents = "none";
+    const marker = new mapboxgl.Marker({ element })
+      .setLngLat(coordinates)
+      .addTo(map);
     searchMarkerRef.current = marker;
     onSearchSelected();
     map.jumpTo({ center: coordinates, zoom: 15 });
@@ -174,13 +192,17 @@ export function MapCanvas({
   return (
     <div className="space-y-2">
       <MapSearch token={token} bounds={bounds} onSelect={showSearchResult} />
-      <div className="overflow-hidden rounded border border-neutral-300 bg-neutral-50">
+      <figure className="overflow-hidden rounded border border-brand-ink bg-brand-paper">
         <div
           ref={containerRef}
           aria-label="Map showing places"
-          className="h-[320px] w-full"
+          aria-describedby={locationNote}
+          className={`h-80 w-full ${styles.canvas}`}
         />
-      </div>
+        <figcaption className="border-t border-brand-ink/25 px-3 py-2">
+          {boundaryCredit}
+        </figcaption>
+      </figure>
     </div>
   );
 }

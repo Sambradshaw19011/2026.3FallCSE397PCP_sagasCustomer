@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { GraphState } from "@sagas/contracts";
 import type { DiscoverySite } from "@sagas/read-model/discovery";
+import { publicSiteIdentity } from "@sagas/read-model/discovery";
 import { loadWorld } from "@sagas/fixtures/acceptance";
 
 import { GET as detail } from "./[slug]/route";
@@ -22,7 +23,8 @@ describe("public site responses", () => {
     const response = (await list().json()) as { sites: DiscoverySite[] };
     for (const stateId of ["t0", "t1", "t2", "t3"] as const) {
       for (const state of loadWorld(stateId)) {
-        const { slug, coordinates, name } = state.site;
+        const { coordinates } = state.site;
+        const { slug, name, id } = publicSiteIdentity(state.site);
         const result = await detail(
           new Request(
             `https://example.test/api/sites/${slug}?state=${stateId}`,
@@ -49,10 +51,27 @@ describe("public site responses", () => {
         expect(body.site.displayCoordinates).not.toEqual(coordinates);
         expect(body.site.name).toBe(name);
         expect(body.records).toHaveLength(state.records.length);
-        const { records } = body;
-        expect(JSON.stringify(records)).not.toContain('"capturedLocation"');
-        expect(body.claims).toEqual(state.claims);
+        const serialized = JSON.stringify(body);
+        expect(serialized).not.toMatch(/"capturedLocation"|"address"|"coordinates"/);
+        expect(body.claims.map(({ claim }) => claim)).toEqual(
+          state.claims.map(({ claim }) => ({ ...claim, siteId: id })),
+        );
+        expect(body.claims.map(({ sourceRecord }) => sourceRecord.id)).toEqual(
+          state.claims.map(({ sourceRecord }) => sourceRecord.id),
+        );
       }
     }
+  });
+
+  it("does not publish address-bearing fixture names or slugs", async () => {
+    const json = await list().text();
+    expect(json).not.toMatch(/1114|1116|coordinatePrecision|"address"|"coordinates"/);
+    expect(json).toContain("The shoe repair");
+    expect(json).toContain("The bakery");
+    const response = await detail(
+      new Request("https://example.test/api/sites/hays-1114"),
+      { params: Promise.resolve({ slug: "hays-1114" }) },
+    );
+    expect(response.status).toBe(404);
   });
 });

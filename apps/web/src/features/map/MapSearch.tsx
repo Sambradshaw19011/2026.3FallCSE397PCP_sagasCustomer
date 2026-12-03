@@ -225,7 +225,7 @@ export function MapSearch({
     <div className="space-y-2">
       <label
         htmlFor={id}
-        className="block text-sm font-medium text-neutral-700"
+        className="block text-sm font-medium text-brand-ink"
       >
         Find an address or place on the map
       </label>
@@ -243,28 +243,28 @@ export function MapSearch({
             updateQuery('');
           }
         }}
-        className="w-full rounded border border-neutral-500 bg-white px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-neutral-700"
+        className="w-full rounded border border-brand-ink bg-brand-paper min-h-11 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-brand-ink"
       />
       <p
         role="status"
-        className={status ? 'text-sm text-neutral-700' : 'sr-only'}
+        className={status ? 'text-sm text-brand-ink' : 'sr-only'}
       >
         {status}
       </p>
       {suggestions.length > 0 && (
         <ul
           aria-label="Map search suggestions"
-          className="divide-y rounded border border-neutral-300"
+          className="divide-y divide-brand-ink/25 rounded border border-brand-ink/40"
         >
           {suggestions.map((suggestion) => (
             <li key={suggestion.mapbox_id}>
               <button
                 type="button"
                 onClick={() => void select(suggestion)}
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-700"
+                className="block w-full px-3 py-2 text-left text-sm hover:bg-brand-ink/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ink"
               >
                 <span className="font-medium">{suggestion.name}</span>
-                <span className="block text-xs text-neutral-600">
+                <span className="block text-xs text-brand-ink">
                   {suggestion.full_address ?? suggestion.place_formatted}
                 </span>
               </button>

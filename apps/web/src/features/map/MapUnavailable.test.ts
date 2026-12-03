@@ -60,6 +60,11 @@ describe('integrity icon treatments', () => {
       'Richly documented',
     );
   });
+
+  it('leaves an unknown band unclassified', () => {
+    expect(siteIconClass('Documentation level unavailable')).toContain('unclassified');
+    expect(integrityTreatments['Documentation level unavailable']).toBeUndefined();
+  });
 });
 
 describe('filterSites', () => {

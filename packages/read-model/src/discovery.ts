@@ -1,4 +1,4 @@
-import type { GraphState, Site } from "@sagas/contracts";
+import type { GraphState, Site, SourceRecord } from "@sagas/contracts";
 
 export type Position = [number, number];
 export type Bounds = [Position, Position];
@@ -33,6 +33,24 @@ export interface DiscoverySite {
   aka?: string[] | null;
   neighbourhood?: Neighbourhood;
   displayCoordinates?: Position | null;
+}
+
+// The fixtures use street addresses as the two site names and as slug material.
+// Use their established aliases for public discovery and neutral URL identifiers.
+const publicSiteOverrides = new Map([
+  ["hays-1114", { name: "The shoe repair", slug: "shoe-repair", id: "site-shoe-repair" }],
+  ["hays-1116", { name: "The bakery", slug: "bakery", id: "site-bakery" }],
+]);
+
+export function publicSiteIdentity({ id, slug, name }: Pick<Site, "id" | "slug" | "name">) {
+  return publicSiteOverrides.get(slug) ?? { id, slug, name };
+}
+
+export function internalSiteSlug(slug: string) {
+  for (const [internal, identity] of publicSiteOverrides) {
+    if (identity.slug === slug) return internal;
+  }
+  return slug;
 }
 
 function polygons(geometry: BoundaryGeometry): Polygon[] {
@@ -213,18 +231,32 @@ export function displayPositions(geometry: BoundaryGeometry, count: number) {
   return positions;
 }
 
-export function discoverSites(sites: Site[], boundaries: Boundary[]) {
+export function discoverSites(
+  sites: (Omit<Site, "coordinates"> & { coordinates?: Position | null })[],
+  boundaries: Boundary[],
+) {
   const groups = new Map<
     string,
-    { boundary: Boundary; sites: DiscoverySite[] }
+    { boundary: Boundary; sites: { id: string; entry: DiscoverySite }[] }
   >();
   const issues: {
     siteId: string;
-    kind: "unmatched" | "ambiguous" | "unplaced";
+    kind: "invalid" | "unmatched" | "ambiguous" | "unplaced";
   }[] = [];
   const entries = sites.map(
     ({ id, slug, name, aka, coordinates }): DiscoverySite => {
-      const entry: DiscoverySite = { id, slug, name, aka };
+      const identity = publicSiteIdentity({ id, slug, name });
+      const entry: DiscoverySite = { ...identity, aka };
+      if (
+        !coordinates ||
+        !Number.isFinite(coordinates[0]) ||
+        !Number.isFinite(coordinates[1]) ||
+        Math.abs(coordinates[0]) > 180 ||
+        Math.abs(coordinates[1]) > 90
+      ) {
+        issues.push({ siteId: id, kind: "invalid" });
+        return entry;
+      }
       const matches = boundaries.filter(
         ({ geometry }) => pointPosition(coordinates, geometry) !== "outside",
       );
@@ -233,9 +265,12 @@ export function discoverSites(sites: Site[], boundaries: Boundary[]) {
         issues.push({ siteId: id, kind: boundary ? "ambiguous" : "unmatched" });
         return entry;
       }
-      entry.neighbourhood = boundary.properties;
+      entry.neighbourhood = {
+        id: boundary.properties.id,
+        name: boundary.properties.name,
+      };
       const group = groups.get(boundary.id) ?? { boundary, sites: [] };
-      group.sites.push(entry);
+      group.sites.push({ id, entry });
       groups.set(boundary.id, group);
       return entry;
     },
@@ -243,20 +278,29 @@ export function discoverSites(sites: Site[], boundaries: Boundary[]) {
   for (const { boundary, sites: group } of groups.values()) {
     group.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const positions = displayPositions(boundary.geometry, group.length);
-    group.forEach((entry, index) => {
+    group.forEach(({ id, entry }, index) => {
       const position = positions[index];
       if (position) entry.displayCoordinates = position;
-      else issues.push({ siteId: entry.id, kind: "unplaced" });
+      else issues.push({ siteId: id, kind: "unplaced" });
     });
   }
   return { entries, issues };
 }
 
 export function publicNarrativeState(state: GraphState) {
-  const records = state.records.map((record) => {
-    const publicRecord = { ...record };
+  const site = publicSiteIdentity(state.site);
+  const publicId = (id: string) => id === state.site.id ? site.id : id;
+  function publicSourceRecord(record: SourceRecord) {
+    const publicRecord = { ...record, siteId: publicId(record.siteId) };
     delete publicRecord.capturedLocation;
     return publicRecord;
-  });
-  return { ...state, site: { name: state.site.name }, records };
+  }
+  const records = state.records.map(publicSourceRecord);
+  const claims = state.claims.map((claimState) => ({
+    ...claimState,
+    claim: { ...claimState.claim, siteId: publicId(claimState.claim.siteId) },
+    sourceRecord: publicSourceRecord(claimState.sourceRecord),
+  }));
+  const sections = state.sections.map((section) => ({ ...section, siteId: publicId(section.siteId) }));
+  return { ...state, site: { name: site.name }, records, claims, sections };
 }

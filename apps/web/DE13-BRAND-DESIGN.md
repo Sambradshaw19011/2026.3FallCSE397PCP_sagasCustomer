@@ -1,7 +1,9 @@
 # De13 brand design
 
-**Status:** Ready; sponsor assets are available, but shared token adoption still
-needs team review.
+**Status:** Sponsor approved the brand direction and shared token adoption in
+[#75](https://github.com/byui-cse397/2026.3FallCSE397PCP_sagasCustomer/issues/75).
+The map uses the shared web Tailwind preset for Ink, Paper, and Red, with
+serif headings and sans-serif controls and list text.
 
 **Story:** De13 — Colour and type from the brand
 
@@ -83,14 +85,42 @@ is added until its license is checked.
   confidence, or score.
 - Keyboard focus remains visible, and older-reader touch targets remain intact.
 
-## Open decisions
+## Map illustration and location
 
-- Whether the team should adopt the sponsor palette immediately or wait for a
-  formal De1 token review.
-- Ask Stanton in [#11](https://github.com/byui-cse397/2026.3FallCSE397PCP_sagasCustomer/issues/11)
-  whether the palette, logo use, and the proposed `Sponsored by Civum, Inc.`
-  credit are approved for the landing page and full app.
-- The final shared token names and HSL/RGB representation used by Tailwind and
-  the static landing build.
-- Whether the map's place icons are separate illustrations or a variation of
-  the brand mark; any third-party asset requires license review.
+Sam chose Engraved under Stanton's delegation in
+[#67](https://github.com/byui-cse397/2026.3FallCSE397PCP_sagasCustomer/issues/67)
+and #75. Strong silhouettes and restrained hatching suit the archival design
+and stay legible at marker size. The illustrations take their ink from the
+same tokens as the list. The four integrity bands use border patterns, letters,
+and accessible text.
+
+Contract 2.8.0 has no structured place type. The corner shop and Gaskell's
+lunch counter use the storefront, and the freight depot uses the depot
+illustration. These explicit fixture mappings describe their narrative
+subjects. Other fixture sites and new sites use the neutral place symbol.
+Two address-named fixtures use their existing aliases as public names, with
+public slugs and identifiers that omit the street numbers. Attributed claim
+and record text retains its wording.
+
+The read model uses original longitude and latitude only to find a unique
+neighbourhood association. A shared edge or overlap with multiple matches
+leaves the site unmapped. Missing, invalid and unmatched locations also stay
+in the list. For each neighbourhood, the read model generates strict interior
+candidates on a grid for each polygon, with a scanline fallback for narrow
+areas. It chooses a candidate near the geometry's centre first, then
+successively maximizes distance to the nearest chosen point. A stable site ID
+order determines which place receives each point. Changes to neighbourhood
+geometry or membership can redistribute points. There is no guaranteed
+minimum separation or exact placement for geographically small areas.
+
+The map and list credit the City of Boise's Neighborhood Associations layer
+and link to CC BY 4.0, the open data portal's default license. See
+`packages/fixtures/geo/README.md` for the source snapshot. Mapbox attribution
+remains on the basemap. The archive's saved return area keeps only the viewport
+before a geographic search, so provider search results stay transient.
+
+The shared capture mock still returns exact structured coordinates and uses
+the contract's fixture names. Resolving that exposure requires the shared
+mock and contract owners. De11 presentation and the policy for address-named
+archival material beyond these fixtures still need Michael and Stanton's
+review.

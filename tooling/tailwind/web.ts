@@ -3,6 +3,13 @@ import animate from "tailwindcss-animate";
 
 import base from "./base";
 
+export const brandColors = {
+  ink: "#141414",
+  paper: "#FAF8F3",
+  red: "#B3001B",
+  "red-on-ink": "#E0303F",
+};
+
 export default {
   content: base.content,
   presets: [base],
@@ -15,6 +22,7 @@ export default {
       },
     },
     extend: {
+      colors: { brand: brandColors },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",

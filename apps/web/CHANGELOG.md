@@ -20,6 +20,8 @@ conflict on a later pull.
 - M6 draws Boise neighbourhood boundaries on the map and credits the City of Boise. (#90, Sam)
 - M7 fits the map to the archive pins and keeps navigation within the Boise area. (#90, Sam)
 - M8 places pins within their neighbourhoods and shows neighbourhood names in the list and narrative. (#90, Sam)
+- M3 and De13 give the map and list matching engraved icons, readable record labels and the Sagas palette. (#90, Sam)
+- M4 opens every place's narrative from the map and list and restores the archive map area on return. (#90, Sam)
 
 ## 2026-12-1
 
