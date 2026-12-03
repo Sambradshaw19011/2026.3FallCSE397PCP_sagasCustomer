@@ -1,5 +1,6 @@
 'use client';
 
+import type { Bounds } from '@sagas/read-model/discovery';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 interface Suggestion {
@@ -27,9 +28,11 @@ interface SessionState {
 
 export function MapSearch({
   token,
+  bounds,
   onSelect,
 }: {
   token: string;
+  bounds: Bounds;
   onSelect: (result: MapSearchResult) => void;
 }) {
   const id = useId();
@@ -196,6 +199,11 @@ export function MapSearch({
         Math.abs(lat) > 90
       ) {
         throw new Error('Location coordinates unavailable');
+      }
+      const [[west, south], [east, north]] = bounds;
+      if (lng < west || lng > east || lat < south || lat > north) {
+        setStatus('That location is outside the Boise map area.');
+        return;
       }
       onSelect({ label: suggestion.name, coordinates: [lng, lat] });
       setStatus(`Pin dropped at ${suggestion.name}.`);

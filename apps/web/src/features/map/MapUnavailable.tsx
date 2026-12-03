@@ -11,7 +11,8 @@ function PlacesList({ sites }: { sites: SiteListEntry[] }) {
   return (
     <ul className="divide-y divide-neutral-200">
       {sites.map(({ site, integrityLabel, integrityInvitation }) => {
-        const address = [site.address, site.city].filter(Boolean).join(', ');
+        const neighbourhood =
+          site.neighbourhood?.name ?? 'Neighbourhood unavailable';
         const aliases = (site.aka ?? []).filter(Boolean).slice(0, 3).join(', ');
 
         return (
@@ -31,11 +32,9 @@ function PlacesList({ sites }: { sites: SiteListEntry[] }) {
                 <span className="text-sm font-medium text-neutral-900 group-hover:underline">
                   {site.name}
                 </span>
-                {address && (
-                  <span className="mt-0.5 block text-xs text-neutral-600">
-                    {address}
-                  </span>
-                )}
+                <span className="mt-0.5 block text-xs text-neutral-600">
+                  {neighbourhood}
+                </span>
                 {aliases && (
                   <span className="mt-0.5 block text-xs text-neutral-600">
                     also called {aliases}
@@ -113,7 +112,7 @@ export function MapUnavailable({
           type="search"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="Search by name, alternate name, or address"
+          placeholder="Search by name or alternate name"
           className="min-w-0 flex-1 rounded border border-neutral-500 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-700"
         />
         {query && (

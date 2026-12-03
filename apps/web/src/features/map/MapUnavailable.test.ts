@@ -11,9 +11,8 @@ const sites: SiteListEntry[] = [
       slug: 'corner-shop',
       name: 'Corner Shop',
       aka: ['the fronton', 'old market'],
-      coordinates: [-122.4194, 37.7749],
-      address: '72 Market Street',
-      city: 'San Francisco',
+      displayCoordinates: [-122.4194, 37.7749],
+      neighbourhood: { id: 'a', name: 'San Francisco' },
     },
     integrityLabel: 'Thin record',
     integrityInvitation:
@@ -25,9 +24,8 @@ const sites: SiteListEntry[] = [
       slug: 'river-works',
       name: 'River Works',
       aka: ['the quay'],
-      coordinates: [-122.4313, 37.8038],
-      address: '18 Water Lane',
-      city: 'Oakland',
+      displayCoordinates: [-122.4313, 37.8038],
+      neighbourhood: { id: 'b', name: 'Oakland' },
     },
     integrityLabel: 'Well documented',
     integrityInvitation: 'Corroborated across contributors and source types.',
@@ -92,16 +90,16 @@ describe('filterSites', () => {
     expect(filterSites('', sites)).toHaveLength(2);
   });
 
-  it('matches by site name, aka and address without regard to letter case', () => {
+  it('matches by site name and aka without regard to letter case', () => {
     expect(filterSites('fronton', sites).map(({ site }) => site.slug)).toEqual([
       'corner-shop',
     ]);
     expect(
       filterSites('water lane', sites).map(({ site }) => site.slug),
-    ).toEqual(['river-works']);
+    ).toEqual([]);
     expect(
       filterSites('san francisco', sites).map(({ site }) => site.slug),
-    ).toEqual(['corner-shop']);
+    ).toEqual([]);
   });
 });
 
@@ -111,7 +109,7 @@ describe('viewport filtering', () => {
   it('combines the current area with normalized partial text', () => {
     expect(filterSites('  RiVeR  ', sites, bay)).toEqual([sites[1]]);
     expect(filterSites('market', sites, bay)).toEqual([]);
-    expect(filterSites('  WATER   lane ', sites)).toEqual([sites[1]]);
+    expect(filterSites('  THE   QUAY ', sites)).toEqual([sites[1]]);
     expect(filterSites('CORNER', sites)).toEqual([sites[0]]);
   });
 
@@ -132,7 +130,7 @@ describe('viewport filtering', () => {
   it('retains searchable places with unavailable coordinates and missing optional search data', () => {
     const entry = sites[0];
     if (!entry) throw new Error('Missing test site');
-    const site = { ...entry.site, coordinates: null, address: null, aka: null };
+    const site = { ...entry.site, displayCoordinates: null, aka: null };
 
     expect(filterSites('corner', [{ ...entry, site }], bay)).toEqual([
       { ...entry, site },

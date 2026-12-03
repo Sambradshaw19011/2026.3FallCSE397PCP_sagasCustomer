@@ -29,15 +29,17 @@
  * alongside the map and when no Mapbox token is configured.
  */
 
+import { publicNarrativeState } from '@sagas/read-model/discovery';
 import { DEFAULT_SITE, getSiteState, listSites } from '@sagas/read-model';
 import { ArticleView } from '@/features/article/ArticleView';
-import { MapView, summariseSite } from '@/features/map/MapView';
+import { MapView, summariseSites } from '@/features/map/MapView';
 
 export default function Page() {
-  const sites = listSites().map((site) =>
-    summariseSite(site, getSiteState(site.slug, 't3').integrity),
+  const sites = summariseSites(
+    listSites().map((site) => ({ site, integrity: getSiteState(site.slug, 't3').integrity })),
   );
   const state = getSiteState(DEFAULT_SITE, 't3');
+  const neighbourhood = sites.find(({ site }) => site.id === state.site.id)?.site.neighbourhood?.name;
 
   return (
     <div className="mx-auto max-w-3xl space-y-10 px-6 py-10 font-sans text-neutral-900">
@@ -61,7 +63,7 @@ export default function Page() {
         <MapView sites={sites} />
       </section>
 
-      <ArticleView state={state} />
+      <ArticleView state={publicNarrativeState(state)} neighbourhood={neighbourhood} />
     </div>
   );
 }

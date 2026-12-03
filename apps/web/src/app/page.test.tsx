@@ -23,8 +23,13 @@ describe('home', () => {
 
     expect(article).toContain('The shop on the corner');
     expect(article).toContain('The shop stood');
+    expect(article).toContain('Downtown Boise');
     expect(list?.match(/<li\b/g)).toHaveLength(6);
     expect(list).toContain('href="/sites/corner-shop"');
+    expect(list).toContain('North End');
+    expect(list).toContain('Lusk District');
+    expect(html).toContain('Neighbourhood boundaries: City of Boise');
+    expect(html).not.toContain('aria-label="Map showing places"');
     expect(html).toContain('Filter places');
   });
 });
