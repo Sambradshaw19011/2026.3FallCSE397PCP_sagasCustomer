@@ -15,6 +15,12 @@ conflict on a later pull.
 
 - What works now, in a sentence a visitor would understand. (#pull request number, who)
 ```
+## 2026-12-03
+
+- M6 draws Boise neighbourhood boundaries on the map and credits the City of Boise. (#90, Sam)
+- M7 fits the map to the archive pins and keeps navigation within the Boise area. (#90, Sam)
+- M8 places pins within their neighbourhoods and shows neighbourhood names in the list and narrative. (#90, Sam)
+
 ## 2026-12-1
 
 - N4–N5: Records link to their collections, and the narrative graph reading is documented. (#80, Canon)
