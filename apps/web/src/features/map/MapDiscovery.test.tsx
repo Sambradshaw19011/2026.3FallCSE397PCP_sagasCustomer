@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -201,7 +201,28 @@ function mountNarrative() {
 }
 
 describe('map discovery', () => {
-  it('restores the camera, selected pin, name filter and disabled area after leaving twice', () => {
+  it('focuses the mounted pin when returning before the map has been moved', async () => {
+    stageDiscoveryVisit({
+      version: 1,
+      slug: 'corner-shop',
+      source: 'pin',
+      query: 'corner shop',
+      areaFilterEnabled: true,
+    }, '/#places');
+    window.history.replaceState(null, '', '/#places');
+    act(() => root.render(
+      <StrictMode>
+        <MapDiscovery sites={sites} token="test-token" />
+      </StrictMode>,
+    ));
+
+    await new Promise(requestAnimationFrame);
+    const pin = pinned().find((link) => link.dataset.siteSlug === 'corner-shop');
+    expect(pin).toBeDefined();
+    expect(document.activeElement).toBe(pin);
+  });
+
+  it('restores the camera, selected pin, name filter and disabled area after leaving twice', async () => {
     show('test-token');
     move({ west: 0, east: 1, south: 0, north: 1 });
     const toggle = [...page.querySelectorAll('button')].find(
@@ -230,6 +251,7 @@ describe('map discovery', () => {
     act(() => mapbox.handlers.get('load')?.());
     expect(page.textContent).toContain('Filter to map area');
     expect(listed()).toEqual(['/sites/corner-shop']);
+    await new Promise(requestAnimationFrame);
     expect(document.activeElement).toBe(pinned()[0]);
     expect(pinned()[0]?.getAttribute('aria-current')).toBe('true');
 
@@ -240,6 +262,7 @@ describe('map discovery', () => {
     remount('test-token');
     act(() => mapbox.handlers.get('load')?.());
     expect(listed()).toEqual([next.getAttribute('href')]);
+    await new Promise(requestAnimationFrame);
     expect(document.activeElement?.getAttribute('href')).toBe(
       next.getAttribute('href'),
     );
@@ -248,7 +271,7 @@ describe('map discovery', () => {
     );
   });
 
-  it('restores the tokenless list and ignores invalid saved state', () => {
+  it('restores the tokenless list and ignores invalid saved state', async () => {
     window.history.replaceState(
       { sagasDiscovery: { version: 0, query: 'invalid' } },
       '',
@@ -262,6 +285,7 @@ describe('map discovery', () => {
     activate(link);
     remount();
     expect(listed()).toEqual(['/sites/corner-shop']);
+    await new Promise(requestAnimationFrame);
     expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
     expect(mapbox.construct).not.toHaveBeenCalled();
   });
@@ -339,6 +363,7 @@ describe('map discovery', () => {
         act(() => mapbox.handlers.get('error')?.());
       }
       expect(listed()).toEqual(['/sites/freight-depot']);
+      await new Promise(requestAnimationFrame);
       expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
       expect(readDiscoveryVisit()).toEqual(saved);
       expect(window.sessionStorage.length).toBe(0);

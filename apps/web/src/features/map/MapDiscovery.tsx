@@ -94,23 +94,25 @@ export function MapDiscovery({
       (showMap && visit.camera && !viewport)
     )
       return;
-    restoreFocus.current = false;
-    const links = [
-      ...(discoveryRef.current?.querySelectorAll<HTMLAnchorElement>(
-        'a[data-site-slug]:not([hidden])',
-      ) ?? []),
-    ].filter((link) => link.dataset.siteSlug === visit.slug);
-    const link =
-      links.find((entry) => entry.dataset.siteSource === visit.source) ??
-      links[0];
-    (
-      link ??
-      discoveryRef.current?.querySelector<HTMLInputElement>(
-        'input[type="search"]',
-      )
-    )?.focus({
-      preventScroll: true,
+    // Wait until MapCanvas has finished mounting its native marker links.
+    const frame = requestAnimationFrame(() => {
+      restoreFocus.current = false;
+      const links = [
+        ...(discoveryRef.current?.querySelectorAll<HTMLAnchorElement>(
+          'a[data-site-slug]:not([hidden])',
+        ) ?? []),
+      ].filter((link) => link.dataset.siteSlug === visit.slug);
+      const link =
+        links.find((entry) => entry.dataset.siteSource === visit.source) ??
+        links[0];
+      (
+        link ??
+        discoveryRef.current?.querySelector<HTMLInputElement>(
+          'input[type="search"]',
+        )
+      )?.focus({ preventScroll: true });
     });
+    return () => cancelAnimationFrame(frame);
   }, [visit, showMap, viewport]);
 
   if (sites.length === 0) {

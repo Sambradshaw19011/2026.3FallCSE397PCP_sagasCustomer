@@ -1,6 +1,5 @@
 import { siteHref } from '@/features/map/siteDiscovery';
 import { bandFor } from '@/features/site/IntegrityBadge';
-import { publicSiteNames } from '@/features/site/sitePresentation';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -34,13 +33,14 @@ describe('site route', () => {
           {await SitePage({ params: Promise.resolve({ slug }) })}
         </RootLayout>,
       );
-      expect(html).toContain(renderToStaticMarkup(<h1>{publicSiteNames(site).name}</h1>));
+      const heading = renderToStaticMarkup(<h1>{site.name}</h1>);
+      expect(html).toContain(heading);
       expect(html).toContain('Back to map');
       expect(html.match(/<footer\b/g)).toHaveLength(1);
       expect(html.match(/href="\/terms"/g)).toHaveLength(1);
       expect(html).toContain(bandFor(integrity.overall).label);
       if (site.address) {
-        expect(html.includes(site.address)).toBe(false);
+        expect(html.replace(heading, '')).not.toContain(site.address);
       }
     },
   );

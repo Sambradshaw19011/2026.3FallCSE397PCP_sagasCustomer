@@ -1,5 +1,4 @@
 import { bandFor } from '@/features/site/IntegrityBadge';
-import { publicSiteNames } from '@/features/site/sitePresentation';
 
 import type { IntegrityScore, Site } from '@sagas/contracts';
 
@@ -16,7 +15,8 @@ export function summariseSite(
     site: {
       id: site.id,
       slug: site.slug,
-      ...publicSiteNames(site),
+      name: site.name,
+      aka: site.aka,
       coordinates: site.coordinates,
     },
     integrityLabel: band.label,
