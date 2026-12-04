@@ -16,6 +16,7 @@ export interface DiscoveryVisit {
 
 const transferKey = 'sagas.discovery.transfer';
 const transferLifetime = 5 * 60 * 1000;
+const narrativeKey = 'sagas.discovery.narrativeVisit';
 
 function within(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && value >= min && value <= max;
@@ -55,15 +56,40 @@ function parseVisit(visit: unknown): DiscoveryVisit | undefined {
   )
     return;
 
+  const camera = 'camera' in visit ? visit.camera : undefined;
+  if (camera !== undefined && !isCamera(camera)) return;
+
   return {
     version: 1,
     slug: visit.slug,
     source: visit.source,
     query: visit.query,
     areaFilterEnabled: visit.areaFilterEnabled,
-    camera:
-      'camera' in visit && isCamera(visit.camera) ? visit.camera : undefined,
+    camera: camera && {
+      center: [camera.center[0], camera.center[1]],
+      zoom: camera.zoom,
+      bearing: camera.bearing,
+      pitch: camera.pitch,
+    },
   };
+}
+
+export function visitMatchesNarrative(visit: DiscoveryVisit, pathname: string) {
+  const slug = /^\/sites\/([^/]+)\/?$/.exec(pathname)?.[1];
+  if (!slug) return false;
+  try {
+    return decodeURIComponent(slug) === visit.slug;
+  } catch {
+    return false;
+  }
+}
+
+export function readNarrativeVisit(pathname: string) {
+  const state: unknown = window.history.state;
+  if (state && typeof state === 'object' && narrativeKey in state) {
+    const visit = parseVisit(state[narrativeKey]);
+    if (visit && visitMatchesNarrative(visit, pathname)) return visit;
+  }
 }
 
 export function readDiscoveryVisit(): DiscoveryVisit | undefined {
@@ -73,15 +99,23 @@ export function readDiscoveryVisit(): DiscoveryVisit | undefined {
   }
 }
 
-function saveHistoryVisit(visit: DiscoveryVisit) {
+function saveHistoryVisit(fields: Record<string, unknown>) {
   try {
     window.history.replaceState(
-      { ...window.history.state, sagasDiscovery: visit },
+      { ...window.history.state, ...fields },
       '',
     );
   } catch {
     // The native link still works when browser history writes are unavailable.
   }
+}
+
+export function saveNarrativeVisit(visit: DiscoveryVisit, previousState?: object) {
+  // A native fragment entry can have no state, including Next's router state.
+  saveHistoryVisit({
+    ...(window.history.state === null ? previousState : undefined),
+    [narrativeKey]: visit,
+  });
 }
 
 export function stageDiscoveryVisit(visit: DiscoveryVisit, destination: string) {
@@ -124,13 +158,13 @@ export function restoreMapVisit() {
   const saved = readDiscoveryVisit();
   if (saved) return saved;
   if (destination === '/#places' && transfer) {
-    saveHistoryVisit(transfer);
+    saveHistoryVisit({ sagasDiscovery: transfer });
     return transfer;
   }
 }
 
 export function saveDiscoveryVisit(visit: DiscoveryVisit, destination: string) {
-  saveHistoryVisit(visit);
+  saveHistoryVisit({ sagasDiscovery: visit });
   stageDiscoveryVisit(visit, destination);
 }
 

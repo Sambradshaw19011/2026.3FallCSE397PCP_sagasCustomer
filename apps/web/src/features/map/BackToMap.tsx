@@ -6,17 +6,49 @@ import { useEffect, useRef } from 'react';
 import type { DiscoveryVisit } from './discoveryHistory';
 import {
   isSameTabActivation,
+  readNarrativeVisit,
+  saveNarrativeVisit,
   stageDiscoveryVisit,
   takeDiscoveryVisit,
+  visitMatchesNarrative,
 } from './discoveryHistory';
 
 export function BackToMap() {
   const visit = useRef<DiscoveryVisit | null | undefined>(undefined);
   useEffect(() => {
-    // Keep the visit on this narrative document as its fragment changes.
+    const { pathname, search } = window.location;
     if (visit.current === undefined) {
-      visit.current = takeDiscoveryVisit(window.location.pathname) ?? null;
+      const transfer = takeDiscoveryVisit(pathname);
+      if (transfer && visitMatchesNarrative(transfer, pathname)) {
+        visit.current = transfer;
+        saveNarrativeVisit(transfer);
+      } else {
+        visit.current = readNarrativeVisit(pathname) ?? null;
+      }
     }
+
+    const state: unknown = window.history.state;
+    const previousState = state && typeof state === 'object' ? state : undefined;
+    function saveFragmentVisit(event: HashChangeEvent) {
+      const from = new URL(event.oldURL);
+      if (
+        from.pathname !== pathname ||
+        from.search !== search ||
+        window.location.pathname !== pathname ||
+        window.location.search !== search ||
+        window.location.href !== event.newURL
+      ) {
+        return;
+      }
+
+      // Native Collection and record links create entries in this document.
+      // Keep the visit on those entries so each can reload independently.
+      const saved = readNarrativeVisit(pathname);
+      if (saved) visit.current = saved;
+      else if (visit.current) saveNarrativeVisit(visit.current, previousState);
+    }
+    window.addEventListener('hashchange', saveFragmentVisit);
+    return () => window.removeEventListener('hashchange', saveFragmentVisit);
   }, []);
 
   return (
@@ -25,8 +57,14 @@ export function BackToMap() {
       rel="noopener"
       className="text-sm underline"
       onClick={(event) => {
-        if (visit.current && isSameTabActivation(event.nativeEvent)) {
-          stageDiscoveryVisit(visit.current, '/#places');
+        const { pathname } = window.location;
+        const saved = readNarrativeVisit(pathname) ?? visit.current;
+        if (
+          saved &&
+          visitMatchesNarrative(saved, pathname) &&
+          isSameTabActivation(event.nativeEvent)
+        ) {
+          stageDiscoveryVisit(saved, '/#places');
         }
       }}
     >

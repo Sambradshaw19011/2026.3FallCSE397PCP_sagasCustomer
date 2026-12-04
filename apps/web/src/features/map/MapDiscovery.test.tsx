@@ -194,6 +194,12 @@ function remount(token?: string) {
   show(token);
 }
 
+function mountNarrative() {
+  act(() => root.unmount());
+  root = createRoot(page);
+  act(() => root.render(<BackToMap />));
+}
+
 describe('map discovery', () => {
   it('restores the camera, selected pin, name filter and disabled area after leaving twice', () => {
     show('test-token');
@@ -260,9 +266,13 @@ describe('map discovery', () => {
     expect(mapbox.construct).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, 'test-token'])(
-    'returns in one link activation after a collection entry and restores on reload (token %s)',
-    (token) => {
+  it.each(
+    ['reload', 'terms and browser Back', 'collection and reload'].flatMap((transition) =>
+      [undefined, 'test-token'].map((token) => ({ transition, token })),
+    ),
+  )(
+    'returns in one activation after $transition (token $token)',
+    async ({ transition, token }) => {
       show(token);
       move({ west: 0, east: 1, south: 0, north: 1 });
       const showAll = [...page.querySelectorAll('button')].find(
@@ -276,9 +286,36 @@ describe('map discovery', () => {
       const saved = readDiscoveryVisit();
       expect(saved?.slug).toBe('freight-depot');
 
-      window.history.pushState(null, '', site.href);
-      act(() => root.render(<BackToMap />));
-      window.history.pushState(null, '', '#collection-example');
+      const narrativeState = { __NA: true, custom: { preserve: true } };
+      window.history.pushState(narrativeState, '', site.href);
+      const length = window.history.length;
+      mountNarrative();
+      expect(window.history.length).toBe(length);
+      expect(window.history.state).toMatchObject(narrativeState);
+      expect(readDiscoveryVisit()).toBeUndefined();
+      expect(window.sessionStorage.length).toBe(0);
+
+      if (transition === 'collection and reload') {
+        // Model a native fragment entry, which starts without classic history state.
+        const oldURL = window.location.href;
+        window.history.pushState(null, '', '#collection-example');
+        window.dispatchEvent(new HashChangeEvent('hashchange', {
+          oldURL,
+          newURL: window.location.href,
+        }));
+        expect(window.history.state).toMatchObject(narrativeState);
+        expect(window.history.length).toBe(length + 1);
+      } else if (transition === 'terms and browser Back') {
+        window.history.pushState({ __NA: true }, '', '/terms');
+        act(() => root.render(<a href="/terms">Contributor terms</a>));
+        const popped = new Promise<void>((resolve) => {
+          window.addEventListener('popstate', () => resolve(), { once: true });
+        });
+        window.history.back();
+        await popped;
+        expect(window.location.href).toBe(site.href);
+      }
+      mountNarrative();
       const back = vi.spyOn(window.history, 'back');
       const link = page.querySelector('a');
       if (!link) throw new Error('Missing return link');
@@ -310,7 +347,7 @@ describe('map discovery', () => {
     },
   );
 
-  it.each(['empty', 'malformed', 'blocked', 'unrelated', 'expired'])(
+  it.each(['empty', 'malformed', 'blocked', 'unrelated', 'expired', 'wrong slug'])(
     'offers a fresh map on direct entry with %s storage',
     (storage) => {
       const key = 'sagas.discovery.transfer';
@@ -320,11 +357,13 @@ describe('map discovery', () => {
           throw new Error('Storage blocked');
         });
       }
-      if (storage === 'unrelated' || storage === 'expired') {
+      if (['unrelated', 'expired', 'wrong slug'].includes(storage)) {
         stageDiscoveryVisit({
-          version: 1, slug: 'corner-shop', source: 'list',
+          version: 1,
+          slug: storage === 'expired' ? 'freight-depot' : 'corner-shop',
+          source: 'list',
           query: 'corner shop', areaFilterEnabled: false,
-        }, storage === 'expired' ? '/sites/freight-depot' : '/sites/corner-shop');
+        }, storage === 'unrelated' ? '/sites/corner-shop' : '/sites/freight-depot');
         if (storage === 'expired') {
           const now = Date.now();
           vi.spyOn(Date, 'now').mockReturnValue(now + 6 * 60 * 1000);
@@ -341,6 +380,54 @@ describe('map discovery', () => {
       expect(readDiscoveryVisit()).toBeUndefined();
     },
   );
+
+  it('binds a saved visit to its decoded slug and ignores unrelated narrative entries', () => {
+    const visit = {
+      version: 1, slug: 'some site/é?', source: 'pin',
+      query: 'corner shop', areaFilterEnabled: true,
+    } as const;
+    const path = '/sites/some%20site%2F%C3%A9%3F';
+    stageDiscoveryVisit(visit, path);
+    window.history.pushState(null, '', path);
+    mountNarrative();
+    const visitedState: unknown = window.history.state;
+    for (const url of ['/sites/corner-shop', '/sites/%ZZ', path]) {
+      // A copied visit is invalid on another route, and a separate same-site
+      // entry has no visit of its own.
+      window.history.pushState(url === path ? null : visitedState, '', url);
+      mountNarrative();
+      const link = page.querySelector('a');
+      if (!link) throw new Error('Missing return link');
+      activate(link);
+      expect(window.sessionStorage.length).toBe(0);
+    }
+
+    window.history.replaceState(visitedState, '', path);
+    mountNarrative();
+    const link = page.querySelector('a');
+    if (!link) throw new Error('Missing return link');
+    activate(link);
+    expect(window.sessionStorage.length).toBe(1);
+  });
+
+  it('keeps the explicit return usable when history writes are blocked', () => {
+    stageDiscoveryVisit({
+      version: 1, slug: 'corner-shop', source: 'list',
+      query: 'corner shop', areaFilterEnabled: true,
+    }, '/sites/corner-shop');
+    window.history.pushState(null, '', '/sites/corner-shop');
+    const replace = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {
+      throw new Error('History writes blocked');
+    });
+    mountNarrative();
+    const link = page.querySelector('a');
+    if (!link) throw new Error('Missing return link');
+    activate(link);
+    replace.mockRestore();
+    window.history.pushState(null, '', link.href);
+    remount();
+    expect(listed()).toEqual(['/sites/corner-shop']);
+  });
 
   it('keeps modifier-clicks on places from saving a visit in the origin tab', () => {
     show('test-token');
@@ -437,6 +524,18 @@ describe('map discovery', () => {
       String(fetchMock.mock.calls.at(-1)?.[0]),
     ).searchParams.get('session_token');
     expect(nextToken).not.toBe(retrieveToken);
+
+    const site = page.querySelector<HTMLAnchorElement>('nav a');
+    if (!site) throw new Error('Missing site link');
+    activate(site);
+    window.history.pushState(null, '', site.href);
+    mountNarrative();
+    const back = page.querySelector('a');
+    if (!back) throw new Error('Missing return link');
+    activate(back);
+    window.history.pushState(null, '', back.href);
+    remount('test-token');
+    expect(page.querySelector('[aria-label^="Map search result:"]')).toBeNull();
   });
 
   it('renews Mapbox sessions after explicit clearing', async () => {
